@@ -1,0 +1,70 @@
+services:
+  # Your Spring Boot Application Service
+  app:
+    container_name: yolustu-spring
+    # Builds the image from the current directory using the Dockerfile above
+    image: yolustu-spring-image:latest
+    build: .
+    # Maps local port 8080 to the container port 8080
+    ports:
+      - "8088:8088"
+    # Links the app to the shared network
+    networks:
+      - spring-demo
+    # Ensure the app starts only after the database is healthy
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Environment variables for Spring Boot to connect to other services
+    environment:
+      # Database connection variables (match your postgres service config)
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/onroad
+      SPRING_DATASOURCE_USERNAME: username
+      SPRING_DATASOURCE_PASSWORD: password
+      # Mail server connection variables (match your mail-dev service config)
+      SPRING_MAIL_HOST: mail-dev
+      SPRING_MAIL_PORT: 1025
+      SPRING_MAIL_USERNAME: "" # MailDev doesn't require credentials by default
+      SPRING_MAIL_PASSWORD: ""
+    restart: unless-stopped
+
+  # Your existing PostgreSQL service
+  postgres:
+    container_name: postgres-sql-bsn
+    image: postgres:15.2 # Added a specific version for stability
+    environment:
+      POSTGRES_USER: username
+      POSTGRES_PASSWORD: password
+      PGDATA: /var/lib/postgresql/data
+      POSTGRES_DB: onroad
+    volumes:
+      - postgres-data:/var/lib/postgresql/data # Updated volume name for clarity
+    ports:
+      - 5432:5432
+    networks:
+      - spring-demo
+    restart: unless-stopped
+    # Add a healthcheck so the app waits for the DB to be ready
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U username"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Your existing MailDev service
+  mail-dev:
+    container_name: mail-dev-bsn
+    image: maildev/maildev
+    ports:
+      - 1080:1080 # Web interface for viewing emails
+      - 1025:1025 # SMTP port for receiving emails
+    networks:
+      - spring-demo
+
+networks:
+  spring-demo:
+    driver: bridge
+
+volumes:
+  postgres-data: # Updated volume name
+    driver: local
